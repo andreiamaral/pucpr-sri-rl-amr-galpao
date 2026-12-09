@@ -1,0 +1,17 @@
+{
+  "ppo_s1": {
+    "episodios": 11147,
+    "passos": 3005445,
+    "recompensa_media_ultimos_500": 18.187729553999997
+  },
+  "ppo_s2": {
+    "episodios": 10897,
+    "passos": 3003790,
+    "recompensa_media_ultimos_500": 17.506860134000004
+  },
+  "ppo_s3": {
+    "episodios": 10546,
+    "passos": 3002913,
+    "recompensa_media_ultimos_500": 18.325863394
+  }
+}

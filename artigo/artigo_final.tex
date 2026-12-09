@@ -1,0 +1,234 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx,booktabs,multirow,array,url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{./}{../figuras/}}
+\renewcommand{\arraystretch}{1.05}
+\newcommand{\cod}[1]{\texttt{\small #1}}
+\makeatletter\newcommand{\tabinput}[1]{\@@input #1 }\makeatother
+
+\begin{document}
+\title{Mais rápido, porém menos confiável: PPO contra PID, Fuzzy e controle híbrido na navegação de um robô móvel em galpão logístico simulado}
+
+\author{\IEEEauthorblockN{Sistemas Robóticos Inteligentes --- Prof. Marco Antonio Simões Teixeira}
+\IEEEauthorblockA{Programa de Pós-Graduação em Informática (PPGIa) -- PUCPR\\[4pt]
+Andrei Amaral (aluno especial)\\
+andrei.amaral@ppgia.pucpr.br}}
+\maketitle
+
+\begin{abstract}
+Robôs móveis autônomos (AMRs) em galpões precisam chegar a posições de coleta desviando de estantes e paletes. Este trabalho compara, nos mesmos cenários e com as mesmas métricas, três controladores da disciplina (PID, Fuzzy Mamdani e um híbrido PID+Fuzzy chaveado pelo LiDAR, com ganhos e funções de pertinência copiados da Atividade~4) com uma política aprendida por reforço (PPO), treinada só em CPU com três sementes. Um ambiente Gymnasium 2D reproduz um robô diferencial do porte do TurtleBot3, com LiDAR de 36 feixes, em seis cenários: quatro com a geometria da Atividade~4 e dois de galpão (estante com mínimo local e palete no corredor). Foram 20 execuções por controlador, política e cenário (720 episódios). O híbrido teve a maior taxa de sucesso (110/120; 91,7\%), contra 268/360 (74,4\%) do PPO; PID e Fuzzy, sem percepção de obstáculo, só chegaram nos cenários livres (40/120 cada). Quando chegou, o PPO foi 47\% mais rápido que o híbrido nos desvios da Atividade~4 e 45\% mais rápido no corredor com palete, mas com variação média do comando angular de 2,2 a 6,5 vezes maior nos cenários com obstáculo. As três políticas tiveram curvas de recompensa quase iguais e desempenhos opostos no teste: cada uma falhou em um conjunto diferente de cenários. Os resultados são de simulação cinemática e não demonstram desempenho em robô físico.
+\end{abstract}
+\begin{IEEEkeywords}
+aprendizado por reforço, PPO, controle PID, lógica Fuzzy, robô móvel, LiDAR, intralogística.
+\end{IEEEkeywords}
+
+\renewcommand{\abstractname}{Abstract}
+\begin{abstract}
+Autonomous mobile robots (AMRs) in warehouses must reach picking positions while avoiding racks and pallets. Using the same scenarios and metrics, this work compares three course controllers (PID, Mamdani Fuzzy and a LiDAR-switched PID+Fuzzy hybrid, with gains and membership functions copied from Activity~4) against a reinforcement-learning policy (PPO) trained on CPU with three seeds. A 2D Gymnasium environment models a TurtleBot3-sized differential robot with a 36-beam LiDAR in six scenarios: four reproduce the Activity~4 geometry and two are warehouse layouts (a rack that creates a local minimum and a pallet in an aisle). We ran 20 episodes per controller, policy and scenario (720 episodes). The hybrid achieved the highest success rate (110/120; 91.7\%) versus 268/360 (74.4\%) for PPO; PID and Fuzzy, which do not perceive obstacles, only succeeded in free scenarios (40/120 each). When successful, PPO was 47\% faster than the hybrid in the Activity~4 avoidance cases and 45\% faster in the pallet aisle, with 2.2 to 6.5 times larger mean angular-command variation in the obstacle scenarios. The three policies had nearly identical reward curves but opposite test outcomes, each failing a different set of scenarios. Results come from kinematic simulation and do not establish performance on physical robots.
+\end{abstract}
+\renewcommand{\IEEEkeywordsname}{Index Terms}
+\begin{IEEEkeywords}
+reinforcement learning, PPO, PID control, fuzzy logic, mobile robot, LiDAR, intralogistics.
+\end{IEEEkeywords}
+
+\section{Introdução}
+Em centros de distribuição, AMRs levam carga entre estações e posições de coleta, em corredores estreitos e com obstáculos que mudam de lugar, como paletes deixados no caminho~\cite{fragapane2021}. A motivação de longo prazo do autor é levar a navegação e a manipulação a humanoides nesses mesmos galpões~\cite{gu2026humanoid}, onde o controle por aprendizado já é a regra em locomoção e manipulação de corpo inteiro~\cite{liu2025opt2skill,luo2026sonic}. Antes disso, cabe uma pergunta mais simples, que um robô com rodas responde em minutos de simulação: \emph{uma política aprendida por reforço supera os controladores clássicos vistos em sala na tarefa de chegar a um alvo desviando de obstáculos?}
+
+A disciplina implementou PID, Fuzzy Mamdani e um híbrido PID+Fuzzy num TurtleBot3 no Webots (Atividade~4), com uma execução por caso. Este trabalho aplica essas técnicas, e mais o LiDAR em setores (Atividade~2) e a mudança de referencial dos pontos (Atividade~3), a um tema novo: a comparação com o aprendizado por reforço (RL) em cenários de galpão.
+
+As contribuições são: (i) um ambiente leve e reprodutível, só em CPU, com a geometria da Atividade~4 e dois cenários de galpão; (ii) a porta dos três controladores clássicos com os mesmos ganhos, pertinências e limiares declarados na Atividade~4; (iii) uma comparação com 20 execuções por caso, três sementes de treino do PPO, testes estatísticos e todos os resultados negativos relatados; e (iv) a evidência de que a curva de recompensa do treino não previu o desempenho no teste.
+
+\section{Trabalhos relacionados}
+\label{sec:rel}
+\textbf{Método.} Reaproveitamos o corpus da meta revisão do trabalho anterior do autor: 32 trabalhos revisados por pares, codificados por 15 perguntas definidas antes da leitura, por um único revisor, a partir do resumo e, quando disponível, do texto completo. Para este tema, recontamos as respostas das perguntas que importam aqui (Tabela~\ref{tab:meta}). A busca não foi exaustiva e não incluiu nova triagem; os trabalhos fora do corpus citados adiante servem de contexto, não entram nas porcentagens.
+
+\begin{table}[!t]
+\caption{Recorte da meta revisão (N=32) para o tema deste trabalho}
+\label{tab:meta}
+\centering\footnotesize
+\begin{tabular}{@{}p{5.0cm}rr@{}}
+\toprule
+Pergunta e resposta & n & \% \\ \midrule
+Técnica principal: aprendizado (RL ou imitação) & 3 & 9,4 \\
+\quad dos quais, em humanoide & 3 & 9,4 \\
+Técnica principal: PID ou Fuzzy & 2 & 6,3 \\
+Técnica principal: desvio reativo local (potencial, VFH, DWA) & 4 & 12,5 \\
+Sensor: LiDAR (só ou com IMU) & 4 & 12,5 \\
+Robô móvel terrestre & 9 & 28,1 \\
+Compara controlador aprendido com PID ou Fuzzy & 0 & 0,0 \\
+Declara número de repetições & 6 & 18,8 \\
+Declara código ou dados abertos & 8 & 25,0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Controle clássico e desvio reativo.} O PID~\cite{astrom1995pid} e o controle Fuzzy de Mamdani~\cite{zadeh1965,mamdani1975} seguem como linha de base em robôs diferenciais; Ratnayake \emph{et al.}~\cite{ratnayake2019} compararam Fuzzy e PID num robô seguidor de parede, e Wu e Zaman~\cite{wu2022fsmc} combinaram Fuzzy e modo deslizante com LiDAR. O desvio reativo tem uma linhagem longa, com campos potenciais~\cite{khatib1986}, histograma de campo vetorial~\cite{borenstein1991} e janela dinâmica~\cite{fox1997dwa}, além de decisão seletiva por sensor de alcance~\cite{shim2018} e da arquitetura em camadas de Brooks~\cite{brooks1986}, que é a ideia por trás do nosso híbrido. Em ROS~2, os controladores locais do Nav2 (DWB, RPP, MPPI) foram comparados em robô real e em simulação~\cite{macenski2023rpp,santanna2023,elbouhy2025,macenski2020marathon}.
+
+\textbf{Aprendizado por reforço.} No corpus, o aprendizado aparece só em humanoides~\cite{liu2025opt2skill,murooka2025tact,luo2026sonic}, e nenhum trabalho compara uma política aprendida com PID ou Fuzzy no mesmo robô. Fora do corpus, Tai \emph{et al.}~\cite{tai2017} treinaram uma política de RL profundo para navegação sem mapa, com 10 leituras de alcance e velocidades contínuas, e a levaram a um robô real. O PPO~\cite{schulman2017ppo} é o algoritmo de gradiente de política mais usado nesses casos, e as implementações de referência do Stable-Baselines3~\cite{raffin2021sb3} e a interface Gymnasium~\cite{towers2024gymnasium} padronizam o experimento. A transferência da simulação para o real continua sendo o principal gargalo~\cite{zhao2020sim2real,collins2021}.
+
+\textbf{Reprodutibilidade.} Henderson \emph{et al.}~\cite{henderson2018} mostraram que resultados de RL profundo variam muito entre sementes e implementações, e que poucas sementes levam a conclusões erradas. Na robótica, só 18,8\% do corpus declara repetições (Tabela~\ref{tab:meta}), e a reprodução de artigos com ROS~2 ainda é pouco comum~\cite{cervera2026,lier2016}.
+
+\textbf{Lacuna.} Não encontramos, no corpus, uma comparação entre RL e os controladores PID, Fuzzy e híbrido no mesmo robô, nos mesmos cenários e com repetições declaradas. É essa a lacuna que este trabalho ocupa, em escala de disciplina.
+
+\section{Método}
+\subsection{Ambiente}
+O ambiente (\cod{amr\_galpao/ambiente.py}) é um \cod{gymnasium.Env} 2D. O robô é um uniciclo de raio 0,105~m, do porte do TurtleBot3 Burger~\cite{turtlebot3}, integrado a 50~Hz com passo de controle de 0,1~s. Os comandos ficam saturados como na Atividade~4: $v\in[0;\,0{,}15]$~m/s e $\omega\in[-0{,}8;\,0{,}8]$~rad/s. O LiDAR tem 36 feixes em 360°, alcance de 0,12 a 3,5~m e ruído gaussiano de 1~cm. Obstáculos são retângulos alinhados aos eixos; o feixe é calculado pelo método dos \emph{slabs} e a colisão, pelo ponto do retângulo mais próximo do centro do robô. Cada execução sorteia uma variação da pose inicial ($\pm5$~cm, $\pm0{,}1$~rad) e um erro de atuação de 5\% em $v$ e $\omega$. O episódio termina com chegada ($\rho\le0{,}10$~m), colisão ou tempo esgotado.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{trajetorias.png}
+\caption{Trajetórias na semente de avaliação 1000 (círculo: início; estrela: alvo; x: fim do episódio). PID e Fuzzy seguem reto para o alvo e colidem nos cenários com obstáculo. PID e híbrido coincidem em S1 e S4, onde o híbrido nunca entra em desvio.}
+\label{fig:traj}
+\end{figure*}
+
+\subsection{Cenários}
+S1 a S4 copiam a geometria dos protocolos pré-declarados da Atividade~4: S1 (livre), S2 e S3 (caixa de $0{,}45\times0{,}65$~m em (1,2;~0) e barreira lateral à direita ou à esquerda, alvo em (2,4;~0)~m) e S4 (alvo atrás do robô, em ($-0{,}8$;~$-0{,}6$)~m). S5 e S6 são novos: em S5, uma estante de 3,9~m encostada na parede separa o robô do alvo, que está no corredor vizinho, o que cria um mínimo local para quem segue a direção do alvo; em S6, um palete invade metade de um corredor de 1,4~m entre estantes. Os tempos-limite são os da Atividade~4 (90~s, ou 45~s em S4) e 120~s em S5.
+
+\subsection{Controladores}
+Os três clássicos (\cod{amr\_galpao/controladores.py}) recebem a mesma informação que o PPO: a varredura do LiDAR e a distância $\rho$ e o erro de rumo $\alpha$ até o alvo. \textbf{PID:} dois PIDs, para $\rho$ e $\alpha$, com $K_p=0{,}8/2{,}2$, $K_i=0{,}03/0{,}05$, $K_d=0{,}08/0{,}15$, filtro da derivada de 0,12~s, integral limitada e anti-windup condicional, e giro prioritário quando $|\alpha|>0{,}55$~rad (libera com $|\alpha|<0{,}20$). \textbf{Fuzzy:} Mamdani com dois canais, $\rho\to v$ (3 conjuntos) e $\alpha\to\omega$ (5 conjuntos), implicação pelo mínimo, agregação pelo máximo e centroide, com as pertinências da Atividade~4. \textbf{Híbrido:} PID em espaço livre; entra em desvio quando a frente ($\pm25^\circ$) fica abaixo de 0,65~m e o corredor de 0,20~m de meia-largura até o alvo está bloqueado (ou frente abaixo de 0,28~m, emergência); no desvio, um Fuzzy de 4 regras usa a distância frontal e a lateral e gira para o lado mais livre; volta ao PID com frente acima de 0,85~m e corredor livre por 0,4~s. Os pontos do LiDAR são levados ao referencial do alvo, como na Atividade~3, para testar o corredor. PID e Fuzzy não usam o LiDAR, como na Atividade~4: servem de linha de base sem percepção.
+
+\textbf{PPO.} A observação tem 41 valores normalizados: 36 feixes, distância ao alvo, $\sin\alpha$, $\cos\alpha$ e a última ação. A ação é $(v,\omega)$ contínua. A recompensa é
+\begin{equation}
+r_t = 5\,(\rho_{t-1}-\rho_t) - 0{,}005 - 0{,}02\,\tfrac{|\Delta\omega|}{2\omega_{\max}} - 0{,}05\,\big[\tfrac{0{,}30-d_{\min}}{0{,}30}\big]_+ \pm 10,
+\end{equation}
+com $+10$ na chegada e $-10$ na colisão. O treino (Tabela~\ref{tab:hiper}) usa uma família de galpões sorteados em quatro tipos (caixas no estilo da Atividade~4, estante encostada na parede, corredor com paletes e área aberta); os seis cenários de teste não são sorteados no treino, embora sejam da mesma família. Treinamos três políticas, com sementes 1, 2 e 3, por $3\times10^6$ passos cada, em cerca de 15~min por semente num núcleo de CPU.
+
+\begin{table}[!t]
+\caption{Hiperparâmetros do PPO (Stable-Baselines3 2.9.2), fixados antes da avaliação}
+\label{tab:hiper}
+\centering\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parâmetro & Valor \\ \midrule
+Rede (política e valor) & MLP $2\times128$, separadas \\
+Taxa de aprendizado & $3\times10^{-4}$ \\
+Ambientes em paralelo; passos por coleta & 8; 1024 (8192 por atualização) \\
+Lote; épocas por atualização & 256; 10 \\
+$\gamma$; $\lambda_{GAE}$; recorte & 0,99; 0,95; 0,2 \\
+Coef. de entropia; de valor & 0,0; 0,5 \\
+Passos totais por semente & $3\times10^6$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\caption{Resultados por cenário (20 execuções por controlador; PPO = 3 políticas $\times$ 20). Tempo, caminho e $|\Delta\omega|$: média $\pm$ desvio-padrão só nos sucessos. Fonte: \cod{resultados/resumo.csv}}
+\label{tab:res}
+\centering\footnotesize
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Cenário & Controlador & Sucesso & Colisões & Tempo esgotado & Tempo (s) & Caminho (m) & $|\Delta\omega|$ médio (rad/s) \\ \midrule
+\tabinput{tabela_resumo.tex}
+\end{tabular}
+\end{table*}
+
+\subsection{Protocolo e métricas}
+Cada controlador, e cada uma das três políticas, rodou 20 vezes em cada cenário, com as sementes de avaliação 1000 a 1019, as mesmas para todos e nunca usadas no treino. A política age de forma determinística (média da distribuição). As métricas são: taxa de sucesso, colisões, tempo esgotado, tempo até o alvo, comprimento do caminho, menor folga até obstáculos e suavidade, medida pela média de $|\Delta\omega|$ entre passos. Tempo, caminho e suavidade são calculados só nos episódios com sucesso e reportados como média $\pm$ desvio-padrão. Comparamos o PPO (as três políticas juntas, 60 episódios) com o híbrido, o melhor clássico com percepção, pelo teste exato de Fisher na taxa de sucesso, com correção de Holm nos seis cenários, e pelo teste de Mann-Whitney nas métricas contínuas.
+
+\section{Resultados}
+A Tabela~\ref{tab:res} resume os 720 episódios, e a Fig.~\ref{fig:traj} mostra uma execução de cada controlador por cenário. No geral, o híbrido chegou em 110 de 120 episódios (91,7\%), o PPO em 268 de 360 (74,4\%), e PID e Fuzzy em 40 de 120 cada (33,3\%).
+
+
+
+
+
+\textbf{Cenários livres (S1, S4).} Todos chegaram em todas as execuções. PID e híbrido têm resultados idênticos, porque o híbrido nunca sai do modo PID sem obstáculo à frente. O Fuzzy foi o mais lento (19,02~s em S1 contra 15,71~s do PID), como já acontecia na Atividade~4. O PPO empatou com o PID no tempo em S1 (15,69 contra 15,71~s; $p=0{,}62$), mas em S4 fez um arco em vez de girar parado: andou mais (1,32 contra 0,89~m) e chegou um pouco antes (8,86 contra 9,18~s).
+
+\textbf{Desvios da Atividade~4 (S2, S3).} Sem percepção, PID e Fuzzy colidiram com a caixa nas 40 execuções. O híbrido acertou as 40, como na Atividade~4, mas com um desvio largo e lento (33,20~s em S2). Quando chegou, o PPO levou 17,56~s em S2 e 17,48~s em S3, cerca de 47\% menos, por um caminho 17\% mais curto (2,63 contra 3,16~m em S2). Porém falhou em 16 de 60 execuções em S2 e em 20 de 60 em S3, todas por colisão. A diferença na taxa de sucesso é significativa nos dois cenários depois da correção de Holm (Tabela~\ref{tab:testes}).
+
+\textbf{Galpão (S5, S6).} Em S5, só o híbrido chegou em todas as execuções (87,07~s, contornando a estante pelo modo de desvio). Das políticas PPO, só uma (semente 2) chegou, em 20 de 20 execuções e em 79,35~s; as outras duas ficaram presas no mínimo local até o tempo esgotar. Em S6, o híbrido oscilou diante do palete e esgotou o tempo em 10 de 20 execuções; o PPO chegou em 44 de 60, em 23,77~s contra 43,02~s do híbrido, mas a diferença na taxa de sucesso não é significativa depois da correção (Holm $p=0{,}29$).
+
+\begin{table}[!t]
+\caption{PPO $\times$ híbrido: valores $p$ (Fisher no sucesso, com correção de Holm; Mann-Whitney no tempo e em $|\Delta\omega|$, só sucessos)}
+\label{tab:testes}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Cenário & PPO & Híb. & $p$ Fisher & $p$ Holm & $p$ tempo & $p$ $|\Delta\omega|$ \\ \midrule
+\tabinput{tabela_testes.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Suavidade.} Em todos os cenários, o PPO teve variação de comando angular maior que a do híbrido (de 2,2 vezes em S6 a 6,5 vezes em S5, nos cenários com obstáculo; por exemplo, 0,11 contra 0,02~rad/s em S2; Fig.~\ref{fig:box}), apesar do termo de suavidade na recompensa. Os clássicos mudam $\omega$ de forma contínua porque são funções suaves do erro; a política aprendida corrige o rumo aos trancos.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{boxplots.png}
+\caption{Tempo até o alvo e média de $|\Delta\omega|$ por passo, só nos episódios com sucesso. PID e Fuzzy aparecem só em S1 e S4.}
+\label{fig:box}
+\end{figure}
+
+\textbf{Sementes de treino.} A Tabela~\ref{tab:sementes} separa as três políticas. Cada uma falhou em um conjunto diferente de cenários: a semente 1 em S3, S5 e quase todo S6; a semente 2 em S2; a semente 3 só em S5. Mesmo assim, as curvas de recompensa do treino ficaram sobrepostas desde 0,5 milhão de passos, com média entre 17,5 e 18,3 nos últimos 500 episódios (Fig.~\ref{fig:curva}).
+
+\begin{table}[!t]
+\caption{Sucesso (\%) de cada política PPO por cenário (20 execuções)}
+\label{tab:sementes}
+\centering\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Política & S1 & S2 & S3 & S4 & S5 & S6 \\ \midrule
+\tabinput{tabela_ppo_sementes.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{curva_aprendizado.png}
+\caption{Recompensa por episódio no treino (média móvel de 500 episódios) das três sementes. As curvas não distinguem as políticas que falham no teste.}
+\label{fig:curva}
+\end{figure}
+
+\section{Discussão e ameaças à validade}
+\textbf{O que os resultados dizem.} A resposta à pergunta da introdução é ``depende do que se mede''. Em eficiência, o PPO ganhou: quando chegou, chegou bem antes e por caminhos mais curtos, porque aprendeu a contornar obstáculos sem parar e sem a margem conservadora do híbrido. Em confiabilidade, o híbrido ganhou: suas regras de desvio são explícitas e se repetem, e ele não colidiu em nenhum dos 120 episódios. Para um galpão, onde uma colisão custa mais que alguns segundos, esse resultado favorece o controlador clássico com percepção, ou um esquema em que a política aprendida rode sob um supervisor de segurança, como o modo de emergência do híbrido.
+
+\textbf{Sementes.} O achado mais forte é a variação entre as políticas. Com uma só semente, a conclusão mudaria de cenário para cenário: a semente 3 sugeriria que o PPO perde só em S5, e a semente 1, que ele perde em metade dos cenários. É o problema descrito por Henderson \emph{et al.}~\cite{henderson2018}, e a curva de recompensa não o revelou.
+
+\textbf{Ameaças à validade.} (i) \emph{Validade interna:} as 20 execuções de uma mesma política diferem só no ruído e são quase determinísticas; a variabilidade real do método PPO está nas 3 sementes, e os testes que juntam 60 episódios tratam como independentes execuções que não são. Os valores $p$ devem ser lidos como descritivos. (ii) \emph{Equivalência com a Atividade~4:} copiamos geometria, ganhos, pertinências e limiares, mas a simulação é cinemática (sem dinâmica, atrito ou atraso do Webots), o controle usa a pose verdadeira em vez da odometria das rodas, o LiDAR tem 36 feixes em vez de 360 e a tolerância de chegada é 0,10~m, não 0,035~m com assentamento. Os números não são comparáveis um a um com os da Atividade~4. (iii) \emph{Validade de construto:} a suavidade é medida pelo comando, não pela aceleração real; não medimos energia nem desgaste. (iv) \emph{Validade externa:} seis cenários estáticos, sem pessoas nem outros robôs; o treino e o teste são da mesma família de galpões; não houve ajuste fino de hiperparâmetros nem da recompensa, o que pode subestimar o PPO, e os clássicos usam os ganhos da Atividade~4, sintonizados para outro simulador. (v) \emph{Simulação e real:} nada aqui foi testado em robô físico~\cite{zhao2020sim2real}.
+
+\section{Conclusão}
+Nos mesmos cenários e métricas da Atividade~4, uma política PPO treinada em minutos de CPU foi cerca de 45\% a 47\% mais rápida que o controlador híbrido PID+Fuzzy quando chegou ao alvo, mas chegou menos vezes (74,4\% contra 91,7\%), colidiu em cenários que o híbrido resolve e variou muito entre sementes de treino. O controle clássico com percepção continua sendo a linha de base mais segura; o aprendizado se mostra promissor em eficiência, desde que medido com várias sementes. Os próximos passos são: mais sementes e ajuste da recompensa; o PPO como camada sobre um supervisor de segurança; o ambiente levado ao Webots com ROS~2 e odometria real; e, na linha de pesquisa do autor, a mesma comparação em um humanoide que precisa chegar à caixa antes de pegá-la.
+
+\section*{Reprodução}
+Código, modelos treinados, CSVs dos 720 episódios, figuras e este PDF estão no repositório privado \url{https://github.com/andreiamaral/pucpr-sri-rl-amr-galpao}. O comando \cod{bash scripts/reproduzir.sh} instala as versões fixadas, treina as três políticas, avalia e regenera tabelas e figuras; com \cod{PULAR\_TREINO=1}, usa os modelos salvos. As tabelas do artigo são geradas dos CSVs por \cod{scripts/tabelas\_tex.py}.
+
+\section*{Declaração de uso de IA}
+O ambiente, os controladores portados, os scripts de experimento e o rascunho deste texto foram produzidos com assistência de um agente de IA (Grok Bot), a partir do código e dos protocolos da Atividade~4 do autor e sob a direção dele. Todos os números vêm dos arquivos de resultado do repositório. O autor é responsável por revisar, executar novamente e defender o conteúdo.
+
+\begin{thebibliography}{99}
+\bibitem{fragapane2021} G. Fragapane, R. de Koster, F. Sgarbossa e J. O. Strandhagen, ``Planning and control of autonomous mobile robots for intralogistics: Literature review and research agenda,'' \emph{European Journal of Operational Research}, vol. 294, no. 2, pp. 405--426, 2021. DOI: \url{10.1016/j.ejor.2021.01.019}
+\bibitem{gu2026humanoid} Z. Gu \emph{et al.}, ``Humanoid Locomotion and Manipulation: Current Progress and Challenges in Control, Planning, and Learning,'' \emph{IEEE/ASME Transactions on Mechatronics}, vol. 31, no. 2, pp. 2300--2330, 2026. DOI: \url{10.1109/tmech.2025.3579247}
+\bibitem{liu2025opt2skill} F. Liu \emph{et al.}, ``Opt2Skill: Imitating Dynamically-Feasible Whole-Body Trajectories for Versatile Humanoid Loco-Manipulation,'' \emph{IEEE Robotics and Automation Letters}, vol. 10, no. 11, pp. 12261--12268, 2025. DOI: \url{10.1109/lra.2025.3620620}
+\bibitem{luo2026sonic} Z. Luo \emph{et al.}, ``SONIC: Supersizing motion tracking for natural humanoid whole-body control,'' \emph{Science Robotics}, vol. 11, no. 117, 2026. DOI: \url{10.1126/scirobotics.aed4592}
+\bibitem{astrom1995pid} K. J. Åström e T. Hägglund, \emph{PID Controllers: Theory, Design, and Tuning}, 2.ª ed. ISA, 1995.
+\bibitem{zadeh1965} L. A. Zadeh, ``Fuzzy sets,'' \emph{Information and Control}, vol. 8, no. 3, pp. 338--353, 1965.
+\bibitem{mamdani1975} E. H. Mamdani e S. Assilian, ``An experiment in linguistic synthesis with a fuzzy logic controller,'' \emph{Int. J. Man-Machine Studies}, vol. 7, no. 1, pp. 1--13, 1975.
+\bibitem{ratnayake2019} R. Ratnayake, T. de Silva e C. Rodrigo, ``A Comparison of Fuzzy Logic Controller and PID Controller for Differential Drive Wall-Following Mobile Robot,'' em \emph{2019 14th Conference on Industrial and Information Systems (ICIIS)}, pp. 523--528, 2019. DOI: \url{10.1109/iciis47346.2019.9063333}
+\bibitem{wu2022fsmc} H.-M. Wu e M. Q. Zaman, ``LiDAR Based Trajectory-Tracking of an Autonomous Differential Drive Mobile Robot Using Fuzzy Sliding Mode Controller,'' \emph{IEEE Access}, vol. 10, pp. 33713--33722, 2022. DOI: \url{10.1109/access.2022.3162244}
+\bibitem{khatib1986} O. Khatib, ``Real-Time Obstacle Avoidance for Manipulators and Mobile Robots,'' \emph{The International Journal of Robotics Research}, vol. 5, no. 1, pp. 90--98, 1986. DOI: \url{10.1177/027836498600500106}
+\bibitem{borenstein1991} J. Borenstein e Y. Koren, ``The vector field histogram-fast obstacle avoidance for mobile robots,'' \emph{IEEE Transactions on Robotics and Automation}, vol. 7, no. 3, pp. 278--288, 1991. DOI: \url{10.1109/70.88137}
+\bibitem{fox1997dwa} D. Fox, W. Burgard e S. Thrun, ``The dynamic window approach to collision avoidance,'' \emph{IEEE Robotics \& Automation Magazine}, vol. 4, no. 1, pp. 23--33, 1997. DOI: \url{10.1109/100.580977}
+\bibitem{shim2018} Y. Shim e G.-W. Kim, ``Range Sensor-Based Efficient Obstacle Avoidance through Selective Decision-Making,'' \emph{Sensors}, vol. 18, no. 4, art. 1030, 2018. DOI: \url{10.3390/s18041030}
+\bibitem{brooks1986} R. A. Brooks, ``A robust layered control system for a mobile robot,'' \emph{IEEE J. Robotics and Automation}, vol. 2, no. 1, pp. 14--23, 1986.
+\bibitem{macenski2023rpp} S. Macenski, S. Singh, F. Mart{\'i}n e J. Gin{\'e}s, ``Regulated pure pursuit for robot path tracking,'' \emph{Autonomous Robots}, vol. 47, no. 6, pp. 685--694, 2023. DOI: \url{10.1007/s10514-023-10097-6}
+\bibitem{santanna2023} T. B. Sant'Anna, M. B. Argolo e R. T. Lima, ``Comparative analysis in real environment of trajectory controllers on ROS2,'' em \emph{2023 LARS/SBR/WRE}, pp. 308--312, 2023. DOI: \url{10.1109/lars/sbr/wre59448.2023.10332973}
+\bibitem{elbouhy2025} S. M. Elbouhy, A. Adamanov, P. M. Braun e H. Wilhelm Rose, ``Comparative Analysis of Local Trajectory Planning Algorithms in ROS2,'' em \emph{2025 IEEE SIMPAR}, pp. 1--6, 2025. DOI: \url{10.1109/simpar62925.2025.10979015}
+\bibitem{macenski2020marathon} S. Macenski, F. Martín, R. White e J. Ginés Clavero, ``The Marathon 2: A navigation system,'' em \emph{IEEE/RSJ Int. Conf. Intelligent Robots and Systems (IROS)}, 2020, pp. 2718--2725.
+\bibitem{murooka2025tact} M. Murooka \emph{et al.}, ``TACT: Humanoid Whole-Body Contact Manipulation Through Deep Imitation Learning With Tactile Modality,'' \emph{IEEE Robotics and Automation Letters}, vol. 10, no. 8, pp. 7819--7826, 2025. DOI: \url{10.1109/lra.2025.3580329}
+\bibitem{tai2017} L. Tai, G. Paolo e M. Liu, ``Virtual-to-real deep reinforcement learning: Continuous control of mobile robots for mapless navigation,'' em \emph{2017 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, pp. 31--36, 2017. DOI: \url{10.1109/iros.2017.8202134}
+\bibitem{schulman2017ppo} J. Schulman, F. Wolski, P. Dhariwal, A. Radford e O. Klimov, ``Proximal Policy Optimization Algorithms,'' arXiv:1707.06347, 2017. DOI: \url{10.48550/arXiv.1707.06347}
+\bibitem{raffin2021sb3} A. Raffin, A. Hill, A. Gleave, A. Kanervisto, M. Ernestus e N. Dormann, ``Stable-Baselines3: Reliable Reinforcement Learning Implementations,'' \emph{Journal of Machine Learning Research}, vol. 22, no. 268, pp. 1--8, 2021.
+\bibitem{towers2024gymnasium} M. Towers \emph{et al.}, ``Gymnasium: A Standard Interface for Reinforcement Learning Environments,'' arXiv:2407.17032, 2024. DOI: \url{10.48550/arXiv.2407.17032}
+\bibitem{zhao2020sim2real} W. Zhao, J. P. Queralta e T. Westerlund, ``Sim-to-Real Transfer in Deep Reinforcement Learning for Robotics: a Survey,'' em \emph{2020 IEEE Symposium Series on Computational Intelligence (SSCI)}, pp. 737--744, 2020. DOI: \url{10.1109/ssci47803.2020.9308468}
+\bibitem{collins2021} J. Collins, S. Chand, A. Vanderkop e D. Howard, ``A Review of Physics Simulators for Robotic Applications,'' \emph{IEEE Access}, vol. 9, pp. 51416--51431, 2021. DOI: \url{10.1109/access.2021.3068769}
+\bibitem{henderson2018} P. Henderson, R. Islam, P. Bachman, J. Pineau, D. Precup e D. Meger, ``Deep Reinforcement Learning That Matters,'' em \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, vol. 32, no. 1, 2018. DOI: \url{10.1609/aaai.v32i1.11694}
+\bibitem{cervera2026} E. Cervera, ``Reproducibility of Robotics Research Papers With ROS 2,'' \emph{IEEE Robotics and Automation Practice}, vol. 2, pp. 1--5, 2026. DOI: \url{10.1109/rap.2026.3749493}
+\bibitem{lier2016} F. Lier \emph{et al.}, ``Towards automated system and experiment reproduction in robotics,'' em \emph{2016 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, pp. 3298--3305, 2016. DOI: \url{10.1109/iros.2016.7759508}
+\bibitem{turtlebot3} ROBOTIS, ``TurtleBot3 e-Manual.'' [Online]. Disponível: \url{https://emanual.robotis.com/docs/en/platform/turtlebot3/overview/}
+\end{thebibliography}
+\end{document}

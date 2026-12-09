@@ -1,0 +1,4 @@
+controlador,S1_livre,S2_desvio_esq,S3_desvio_dir,S4_atras,S5_corredor_vizinho,S6_palete_corredor
+PPO-s1,100.0,100.0,0.0,100.0,0.0,20.0
+PPO-s2,100.0,20.0,100.0,100.0,100.0,100.0
+PPO-s3,100.0,100.0,100.0,100.0,0.0,100.0

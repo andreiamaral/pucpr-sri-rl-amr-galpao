@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+artigo/*.aux
+artigo/*.log
+artigo/*.xdv
+artigo/artigo_final.pdf
